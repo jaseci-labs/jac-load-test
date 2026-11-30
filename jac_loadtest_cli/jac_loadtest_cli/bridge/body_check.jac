@@ -63,18 +63,21 @@ obj ResponseShape {
 }
 
 def _unwrap_jac_scale(body: dict[str, any]) -> dict[str, any] {
-    # Reach past jac-scale's {"data": {"result": {...}}} wrapper to whichever
-    # level actually carries `reports`/`error`/`errors`. Falls back to the raw
-    # body for any other shape -- a non-jac-scale app, or a response that
-    # already puts these keys at the top level.
+    # Reach past jac-scale's {"data": {...}} wrapper to the level that carries
+    # `reports`/`error`/`errors`. `data` is checked first because every envelope
+    # version puts them there. `data.result` is only a fallback: on 0.37+ it is
+    # the walker's own serialized fields, so a walker field named `error` would
+    # otherwise be mistaken for the envelope's. Falls back to the raw body for
+    # any other shape -- a non-jac-scale app, or a response that already puts
+    # these keys at the top level.
     data = body.get("data");
     if isinstance(data, dict) {
+        if "reports" in data or "error" in data or "errors" in data {
+            return data;
+        }
         result = data.get("result");
         if isinstance(result, dict) and ("reports" in result or "error" in result or "errors" in result) {
             return result;
-        }
-        if "reports" in data or "error" in data or "errors" in data {
-            return data;
         }
     }
     return body;

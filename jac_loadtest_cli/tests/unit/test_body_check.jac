@@ -121,6 +121,38 @@ test "a bare ok:false with no error/reports is left alone -- that's assert_json'
     assert check_body(b'{"ok":false}', None) is None;
 }
 
+test "0.37+: a walker field named error does not hide reports[].success false" {
+    # On 0.37+ data.result is the walker's own fields (no reports), so a walker
+    # with `has error: str = ""` must not be mistaken for the envelope.
+    body = (
+        b'{"ok":true,"type":"response","data":{"result":{"error":"","name":"x"},'
+        b'"reports":[{"success":false,"error":"PROJECT_LIMIT_REACHED"}]}}'
+    );
+    got = check_body(body, None);
+    assert got is not None;
+    assert "PROJECT_LIMIT_REACHED" in got;
+}
+
+test "0.37+: a non-empty walker error field on a healthy response is not flagged" {
+    body = (
+        b'{"ok":true,"type":"response","data":{"result":{"error":"leftover","status":500},'
+        b'"reports":[{"success":true}]}}'
+    );
+    assert check_body(body, None) is None;
+}
+
+test "0.37+: empty reports is flagged against baseline despite walker fields" {
+    body = b'{"ok":true,"data":{"result":{"error":""},"reports":[]}}';
+    got = check_body(body, HAD_RESULTS);
+    assert got is not None;
+    assert "empty 'reports'" in got;
+}
+
+test "0.37+: shape_of reads data.reports, not the walker fields" {
+    shape = shape_of('{"ok":true,"data":{"result":{"error":""},"reports":[{"id":1}]}}');
+    assert shape.reports_non_empty;
+}
+
 test "an empty reports array nested in the envelope is flagged against baseline" {
     nested_baseline = ResponseShape(keys=["data", "ok", "type"], reports_non_empty=True, parsed=True);
     empty = b'{"ok":true,"type":"response","data":{"result":{"reports":[]},"reports":[]}}';
